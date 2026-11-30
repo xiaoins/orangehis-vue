@@ -1,0 +1,1182 @@
+openapi: 3.0.3
+info:
+  title: Orange-HIS 门诊切片 API
+  version: 0.1.0
+  description: |
+    从现有前端 mock 反向提取的门诊纵向切片契约，覆盖认证、机构、患者、挂号、收费、排班。
+    用途：mock 与后端共同实现的唯一事实来源。
+    通用约定见 docs/api-conventions.md；角色与权限见 docs/roles-permissions.md。
+    状态：草案，字段与行为以当前 mock 为准，破坏性调整需升级版本。
+  contact:
+    name: Orange-HIS
+servers:
+  - url: /api
+    description: 统一入口；开发环境由 Vite 代理到 localhost:8080
+security:
+  - bearerAuth: []
+tags:
+  - name: Auth
+    description: 登录、当前用户、登出
+  - name: Organization
+    description: 可访问机构与科室
+  - name: Patient
+    description: 患者搜索与档案
+  - name: Outpatient
+    description: 门诊挂号、收费、排班
+x-contract-status: draft-derived-from-mock
+paths:
+  /auth/login:
+    post:
+      tags: [Auth]
+      summary: 登录
+      operationId: login
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AuthLoginRequest'
+      responses:
+        '200':
+          description: 登录成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /auth/me:
+    get:
+      tags: [Auth]
+      summary: 当前用户
+      operationId: getCurrentUser
+      responses:
+        '200':
+          description: 当前用户与权限
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: 登出
+      operationId: logout
+      responses:
+        '200':
+          description: 登出成功
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LogoutResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /organizations/accessible:
+    get:
+      tags: [Organization]
+      summary: 可访问机构
+      operationId: listAccessibleOrganizations
+      responses:
+        '200':
+          description: 机构列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NamedItemList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /departments/accessible:
+    get:
+      tags: [Organization]
+      summary: 可访问科室
+      operationId: listAccessibleDepartments
+      responses:
+        '200':
+          description: 科室列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NamedItemList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /patients/search:
+    get:
+      tags: [Patient]
+      summary: 患者搜索
+      description: 关键词少于 2 个字符时返回空 items；最多返回 12 条。
+      operationId: searchPatients
+      x-required-permission: patient:read
+      parameters:
+        - name: keyword
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 30
+        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '#/components/parameters/DepartmentId'
+      responses:
+        '200':
+          description: 患者搜索结果
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientSearchResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /business/patients:
+    get:
+      tags: [Patient]
+      summary: 患者分页列表
+      operationId: listPatients
+      x-required-permission: patient:read 或 outpatient:view
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/Keyword'
+        - $ref: '#/components/parameters/StatusFilter'
+        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '#/components/parameters/DepartmentId'
+      responses:
+        '200':
+          description: 患者分页列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Patient]
+      summary: 新增患者
+      operationId: createPatient
+      x-required-permission: registration:manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatientCreate'
+      responses:
+        '200':
+          description: 新建后的患者
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientRecord'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /business/patients/{id}:
+    get:
+      tags: [Patient]
+      summary: 患者详情
+      operationId: getPatient
+      x-required-permission: patient:read 或 outpatient:view
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '200':
+          description: 患者详情
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientRecord'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /business/patients/{id}/update:
+    post:
+      tags: [Patient]
+      summary: 编辑患者
+      description: 只有状态为“正常”的患者可编辑；必须携带 version。
+      operationId: updatePatient
+      x-required-permission: registration:manage
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatientUpdate'
+      responses:
+        '200':
+          description: 更新后的患者
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientRecord'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /business/patients/{id}/actions/{actionId}:
+    post:
+      tags: [Patient]
+      summary: 停用或启用患者
+      description: disable 必须携带 reason；enable 不需要。
+      operationId: actOnPatient
+      x-required-permission: registration:manage
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+        - $ref: '#/components/parameters/PatientActionId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VersionActionRequest'
+      responses:
+        '200':
+          description: 变更后的患者
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PatientRecord'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /business/registrations:
+    get:
+      tags: [Outpatient]
+      summary: 挂号分页列表
+      operationId: listRegistrations
+      x-required-permission: outpatient:view / outpatient-doctor:view / outpatient-nurse:view
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/Keyword'
+        - $ref: '#/components/parameters/StatusFilter'
+        - $ref: '#/components/parameters/PatientId'
+        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '#/components/parameters/DepartmentId'
+      responses:
+        '200':
+          description: 挂号分页列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistrationList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Outpatient]
+      summary: 新增挂号
+      description: 创建成功时自动生成一笔待收费的挂号费，并回写 chargeId。
+      operationId: createRegistration
+      x-required-permission: registration:manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegistrationCreate'
+      responses:
+        '200':
+          description: 新建后的挂号
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistrationRecord'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /business/registrations/{id}:
+    get:
+      tags: [Outpatient]
+      summary: 挂号详情
+      operationId: getRegistration
+      x-required-permission: outpatient:view / outpatient-doctor:view / outpatient-nurse:view
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '200':
+          description: 挂号详情
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistrationRecord'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /business/registrations/{id}/actions/{actionId}:
+    post:
+      tags: [Outpatient]
+      summary: 接诊、完成或取消挂号
+      description: |
+        start：待候诊 → 就诊中，要求挂号费已收费。
+        complete：就诊中 → 已完成。
+        cancel：待候诊 → 已取消，必须携带 reason；已收费时需先退费。
+      operationId: actOnRegistration
+      x-required-permission: start/complete 需要 outpatient-doctor:view；cancel 需要 registration:manage
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+        - $ref: '#/components/parameters/RegistrationActionId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VersionActionRequest'
+      responses:
+        '200':
+          description: 变更后的挂号
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegistrationRecord'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /business/charges:
+    get:
+      tags: [Outpatient]
+      summary: 收费分页列表
+      operationId: listCharges
+      x-required-permission: outpatient:view
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/Keyword'
+        - $ref: '#/components/parameters/StatusFilter'
+        - $ref: '#/components/parameters/PatientId'
+        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '#/components/parameters/DepartmentId'
+      responses:
+        '200':
+          description: 收费分页列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChargeList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Outpatient]
+      summary: 新增收费
+      operationId: createCharge
+      x-required-permission: charge:manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChargeCreate'
+      responses:
+        '200':
+          description: 新建后的收费单
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChargeRecord'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /business/charges/{id}:
+    get:
+      tags: [Outpatient]
+      summary: 收费详情
+      operationId: getCharge
+      x-required-permission: outpatient:view
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '200':
+          description: 收费详情
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChargeRecord'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /business/charges/{id}/actions/{actionId}:
+    post:
+      tags: [Outpatient]
+      summary: 确认收费或全额退费
+      description: |
+        pay：待收费 → 已收费，生成支付流水与票据，不发起真实支付。
+        refund：已收费 → 已退费，必须携带 reason；已发药时拒绝。
+      operationId: actOnCharge
+      x-required-permission: charge:manage
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+        - $ref: '#/components/parameters/ChargeActionId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VersionActionRequest'
+      responses:
+        '200':
+          description: 变更后的收费单
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChargeRecord'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /business/schedules:
+    get:
+      tags: [Outpatient]
+      summary: 排班分页列表
+      operationId: listSchedules
+      x-required-permission: outpatient:view
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/PageSize'
+        - $ref: '#/components/parameters/Keyword'
+        - $ref: '#/components/parameters/StatusFilter'
+        - $ref: '#/components/parameters/OrganizationId'
+        - $ref: '#/components/parameters/DepartmentId'
+      responses:
+        '200':
+          description: 排班分页列表
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScheduleList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags: [Outpatient]
+      summary: 新增排班
+      description: 当前实现沿用 outpatient:view，建议后端上线前新增 schedule:manage。
+      operationId: createSchedule
+      x-required-permission: outpatient:view
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScheduleCreate'
+      responses:
+        '200':
+          description: 新建后的排班
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScheduleRecord'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /business/schedules/{id}:
+    get:
+      tags: [Outpatient]
+      summary: 排班详情
+      operationId: getSchedule
+      x-required-permission: outpatient:view
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      responses:
+        '200':
+          description: 排班详情
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScheduleRecord'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /business/schedules/{id}/update:
+    post:
+      tags: [Outpatient]
+      summary: 编辑排班
+      description: 只有未发布的排班可编辑；必须携带 version。
+      operationId: updateSchedule
+      x-required-permission: outpatient:view
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ScheduleUpdate'
+      responses:
+        '200':
+          description: 更新后的排班
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScheduleRecord'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+  /business/schedules/{id}/actions/{actionId}:
+    post:
+      tags: [Outpatient]
+      summary: 发布、停诊或恢复出诊
+      description: suspend 必须携带 reason；publish 和 resume 不需要。
+      operationId: actOnSchedule
+      x-required-permission: outpatient:view
+      parameters:
+        - $ref: '#/components/parameters/ResourceId'
+        - $ref: '#/components/parameters/ScheduleActionId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VersionActionRequest'
+      responses:
+        '200':
+          description: 变更后的排班
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ScheduleRecord'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    Page:
+      name: page
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    PageSize:
+      name: pageSize
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 10
+    Keyword:
+      name: keyword
+      in: query
+      schema:
+        type: string
+        maxLength: 100
+    StatusFilter:
+      name: status
+      in: query
+      schema:
+        type: string
+      description: 单值精确匹配；不传表示全部
+    PatientId:
+      name: patientId
+      in: query
+      schema:
+        type: string
+    OrganizationId:
+      name: organizationId
+      in: query
+      schema:
+        type: string
+      description: 客户端当前机构提示；服务端必须以令牌授权范围为准
+    DepartmentId:
+      name: departmentId
+      in: query
+      schema:
+        type: string
+      description: 客户端当前科室提示；服务端必须以令牌授权范围为准
+    ResourceId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+    PatientActionId:
+      name: actionId
+      in: path
+      required: true
+      schema:
+        type: string
+        enum: [disable, enable]
+    RegistrationActionId:
+      name: actionId
+      in: path
+      required: true
+      schema:
+        type: string
+        enum: [start, complete, cancel]
+    ChargeActionId:
+      name: actionId
+      in: path
+      required: true
+      schema:
+        type: string
+        enum: [pay, refund]
+    ScheduleActionId:
+      name: actionId
+      in: path
+      required: true
+      schema:
+        type: string
+        enum: [publish, suspend, resume]
+  responses:
+    BadRequest:
+      description: 参数或业务校验失败
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unauthorized:
+      description: 未登录或令牌失效
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: 无权限或超出数据范围
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: 资源不存在
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Conflict:
+      description: 状态冲突、版本冲突或业务前置条件不满足
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  schemas:
+    Error:
+      type: object
+      required: [message]
+      properties:
+        message:
+          type: string
+          description: 中文可读错误信息，不包含堆栈或内部细节
+    LogoutResponse:
+      type: object
+      required: [success]
+      properties:
+        success:
+          type: boolean
+          example: true
+    AuthLoginRequest:
+      type: object
+      additionalProperties: false
+      required: [username, password]
+      properties:
+        username:
+          type: string
+          minLength: 1
+          maxLength: 40
+        password:
+          type: string
+          minLength: 1
+          maxLength: 100
+    User:
+      type: object
+      required: [id, username, name, role, permissions]
+      properties:
+        id:
+          type: string
+        username:
+          type: string
+        name:
+          type: string
+        role:
+          type: string
+        avatar:
+          type: string
+        permissions:
+          type: array
+          items:
+            type: string
+    LoginResponse:
+      type: object
+      required: [token, user]
+      properties:
+        token:
+          type: string
+        user:
+          $ref: '#/components/schemas/User'
+    NamedItem:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+    NamedItemList:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/NamedItem'
+    HistoryEntry:
+      type: object
+      required: [time, action, operator]
+      properties:
+        time:
+          type: string
+          format: date-time
+        action:
+          type: string
+        operator:
+          type: string
+    RecordBase:
+      type: object
+      required: [id, organizationId, version, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+        organizationId:
+          type: string
+        version:
+          type: integer
+          minimum: 1
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+        history:
+          type: array
+          items:
+            $ref: '#/components/schemas/HistoryEntry'
+    Gender:
+      type: string
+      enum: [男, 女, 未知]
+    DepartmentName:
+      type: string
+      enum: [内科, 普外科, 骨科, 儿科, 妇科, 心内科]
+    Period:
+      type: string
+      enum: [上午, 下午, 夜间]
+    PatientStatus:
+      type: string
+      enum: [正常, 停用]
+    RegistrationStatus:
+      type: string
+      enum: [待候诊, 就诊中, 已完成, 已取消]
+    ChargeStatus:
+      type: string
+      enum: [待收费, 已收费, 已退费, 已取消]
+    ScheduleStatus:
+      type: string
+      enum: [未发布, 已发布, 已停诊]
+    PatientRecord:
+      allOf:
+        - $ref: '#/components/schemas/RecordBase'
+        - type: object
+          required: [name, gender, age, phone, department, status]
+          properties:
+            name:
+              type: string
+            gender:
+              $ref: '#/components/schemas/Gender'
+            age:
+              type: integer
+              minimum: 0
+              maximum: 120
+            phone:
+              type: string
+            department:
+              $ref: '#/components/schemas/DepartmentName'
+            status:
+              $ref: '#/components/schemas/PatientStatus'
+    PatientCreate:
+      type: object
+      required: [name, gender, age, phone, department]
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 40
+        gender:
+          $ref: '#/components/schemas/Gender'
+        age:
+          type: integer
+          minimum: 0
+          maximum: 120
+        phone:
+          type: string
+          minLength: 7
+          maxLength: 20
+        department:
+          $ref: '#/components/schemas/DepartmentName'
+        organizationId:
+          type: string
+          description: 可选；服务端以令牌授权范围为准
+        departmentId:
+          type: string
+          description: 可选范围提示；服务端以令牌授权范围为准
+    PatientUpdate:
+      allOf:
+        - $ref: '#/components/schemas/PatientCreate'
+        - type: object
+          required: [version]
+          properties:
+            version:
+              type: integer
+              minimum: 1
+    RegistrationRecord:
+      allOf:
+        - $ref: '#/components/schemas/RecordBase'
+        - type: object
+          required: [patientId, patientName, department, doctor, date, period, category, fee, status]
+          properties:
+            patientId:
+              type: string
+            patientName:
+              type: string
+            department:
+              $ref: '#/components/schemas/DepartmentName'
+            doctor:
+              type: string
+            date:
+              type: string
+              format: date
+            period:
+              $ref: '#/components/schemas/Period'
+            category:
+              type: string
+              enum: [普通门诊, 专家门诊, 急诊]
+            fee:
+              type: number
+              minimum: 0
+              maximum: 10000
+            remark:
+              type: string
+            chargeId:
+              type: string
+              description: 关联的挂号费收费单
+            status:
+              $ref: '#/components/schemas/RegistrationStatus'
+    RegistrationCreate:
+      type: object
+      required: [patientId, department, doctor, date, period, category, fee]
+      properties:
+        patientId:
+          type: string
+        department:
+          $ref: '#/components/schemas/DepartmentName'
+        doctor:
+          type: string
+          minLength: 2
+          maxLength: 40
+        date:
+          type: string
+          format: date
+        period:
+          $ref: '#/components/schemas/Period'
+        category:
+          type: string
+          enum: [普通门诊, 专家门诊, 急诊]
+        fee:
+          type: number
+          minimum: 0
+          maximum: 10000
+          default: 0
+        remark:
+          type: string
+          maxLength: 300
+        organizationId:
+          type: string
+        departmentId:
+          type: string
+    ChargeRecord:
+      allOf:
+        - $ref: '#/components/schemas/RecordBase'
+        - type: object
+          required: [patientId, patientName, item, amount, method, status]
+          properties:
+            patientId:
+              type: string
+            patientName:
+              type: string
+            department:
+              type: string
+            item:
+              type: string
+            amount:
+              type: number
+              minimum: 0
+              maximum: 1000000
+            method:
+              type: string
+              enum: [微信, 支付宝, 银行卡, 现金, 医保]
+            remark:
+              type: string
+            paymentId:
+              type: string
+            invoiceId:
+              type: string
+            status:
+              $ref: '#/components/schemas/ChargeStatus'
+    ChargeCreate:
+      type: object
+      required: [patientId, item, amount, method]
+      properties:
+        patientId:
+          type: string
+        item:
+          type: string
+          minLength: 2
+          maxLength: 100
+        amount:
+          type: number
+          minimum: 0
+          maximum: 1000000
+          default: 0
+        method:
+          type: string
+          enum: [微信, 支付宝, 银行卡, 现金, 医保]
+        remark:
+          type: string
+          maxLength: 300
+        organizationId:
+          type: string
+        departmentId:
+          type: string
+    ScheduleRecord:
+      allOf:
+        - $ref: '#/components/schemas/RecordBase'
+        - type: object
+          required: [doctor, department, date, period, capacity, fee, status]
+          properties:
+            doctor:
+              type: string
+            department:
+              $ref: '#/components/schemas/DepartmentName'
+            date:
+              type: string
+              format: date
+            period:
+              $ref: '#/components/schemas/Period'
+            capacity:
+              type: integer
+              minimum: 0
+              maximum: 300
+            fee:
+              type: number
+              minimum: 0
+              maximum: 10000
+            status:
+              $ref: '#/components/schemas/ScheduleStatus'
+    ScheduleCreate:
+      type: object
+      required: [doctor, department, date, period, capacity, fee]
+      properties:
+        doctor:
+          type: string
+          minLength: 2
+          maxLength: 40
+        department:
+          $ref: '#/components/schemas/DepartmentName'
+        date:
+          type: string
+          format: date
+        period:
+          $ref: '#/components/schemas/Period'
+        capacity:
+          type: integer
+          minimum: 0
+          maximum: 300
+          default: 30
+        fee:
+          type: number
+          minimum: 0
+          maximum: 10000
+          default: 0
+        organizationId:
+          type: string
+        departmentId:
+          type: string
+    ScheduleUpdate:
+      allOf:
+        - $ref: '#/components/schemas/ScheduleCreate'
+        - type: object
+          required: [version]
+          properties:
+            version:
+              type: integer
+              minimum: 1
+    VersionActionRequest:
+      type: object
+      required: [version]
+      properties:
+        version:
+          type: integer
+          minimum: 1
+        reason:
+          type: string
+          minLength: 2
+          maxLength: 200
+          description: cancel、refund、suspend、disable 必填；其余动作忽略
+    ListEnvelope:
+      type: object
+      required: [total, page, pageSize, counts, scopeTotal, updatedAt]
+      properties:
+        total:
+          type: integer
+        page:
+          type: integer
+        pageSize:
+          type: integer
+        counts:
+          type: object
+          description: 当前范围（忽略 status 与 keyword）内各状态计数；示例为挂号状态
+          additionalProperties:
+            type: integer
+          example:
+            "待候诊": 6
+            "就诊中": 3
+            "已完成": 7
+            "已取消": 2
+        scopeTotal:
+          type: integer
+        updatedAt:
+          type: string
+          format: date-time
+    PatientList:
+      allOf:
+        - $ref: '#/components/schemas/ListEnvelope'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/PatientRecord'
+    RegistrationList:
+      allOf:
+        - $ref: '#/components/schemas/ListEnvelope'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/RegistrationRecord'
+    ChargeList:
+      allOf:
+        - $ref: '#/components/schemas/ListEnvelope'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/ChargeRecord'
+    ScheduleList:
+      allOf:
+        - $ref: '#/components/schemas/ListEnvelope'
+        - type: object
+          required: [items]
+          properties:
+            items:
+              type: array
+              items:
+                $ref: '#/components/schemas/ScheduleRecord'
+    PatientSearchResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/PatientRecord'

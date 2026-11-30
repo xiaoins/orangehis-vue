@@ -1,0 +1,328 @@
+// 仅含业务配置；演示数据在 mock/seeds/clinical.js，生产环境可安全导入。
+const departments = ['内科', '普外科', '骨科', '儿科', '妇科', '心内科']
+const nursingLevels = ['特级护理', '一级护理', '二级护理', '三级护理']
+const paymentMethods = ['微信', '支付宝', '银行卡', '现金', '医保']
+
+const patientField = () => ({ key: 'patientId', label: '患者', type: 'patient', required: true })
+const departmentField = () => ({
+  key: 'department', label: '科室', type: 'select', required: true, options: [...departments],
+})
+const reasonField = (label = '原因') => ({
+  key: 'reason', label, type: 'textarea', required: true, min: 2, max: 200,
+})
+const amountField = (key, label, max = 1000000) => ({
+  key, label, type: 'number', required: true, min: 0, max, default: 0,
+})
+
+export const clinicalModules = [
+  {
+    id: 'outpatient',
+    description: '患者建档、门诊挂号、接诊流转、收费退费与医师排班。',
+    tabs: [
+      { id: 'registration', label: '门诊挂号', resource: 'registrations' },
+      { id: 'patients', label: '患者管理', resource: 'patients' },
+      { id: 'charge', label: '门诊收费', resource: 'charges' },
+      { id: 'schedules', label: '门诊排班', resource: 'schedules' },
+    ],
+  },
+  {
+    id: 'inpatient',
+    description: '办理住院登记，查看床位占用并完成出院与费用结算。',
+    tabs: [
+      { id: 'register', label: '住院登记', resource: 'admissions' },
+      { id: 'beds', label: '床位管理', resource: 'beds' },
+      { id: 'settlement', label: '住院结算', resource: 'settlements' },
+    ],
+  },
+  {
+    id: 'medical-insurance',
+    description: '医保申报、送审、审核、退回补正与结算的流程管理。',
+    tabs: [{ id: 'claims', label: '医保申报', resource: 'claims' }],
+  },
+  {
+    id: 'anesthesia',
+    description: '手术排程、术前核查与执行状态管理，不提供自动临床判断。',
+    tabs: [{ id: 'surgeries', label: '手术与麻醉', resource: 'surgeries' }],
+  },
+  {
+    id: 'medical-records',
+    description: '病案资料质控、归档、退回与借阅流程演示，不生成临床结论。',
+    tabs: [{ id: 'archives', label: '病案管理', resource: 'archives' }],
+  },
+]
+
+export const clinicalResources = {
+  registrations: {
+    title: '门诊挂号',
+    description: '登记就诊信息，按待候诊、就诊中、已完成流转；仅待候诊记录可取消。',
+    createLabel: '新增挂号',
+    editable: false,
+    prefix: 'REG',
+    fields: [
+      patientField(),
+      departmentField(),
+      { key: 'doctor', label: '接诊医师', type: 'text', required: true, min: 2, max: 40 },
+      { key: 'date', label: '就诊日期', type: 'date', required: true },
+      { key: 'period', label: '时段', type: 'select', required: true, options: ['上午', '下午', '夜间'], default: '上午' },
+      { key: 'category', label: '号别', type: 'select', required: true, options: ['普通门诊', '专家门诊', '急诊'], default: '普通门诊' },
+      amountField('fee', '挂号费（元）', 10000),
+      { key: 'remark', label: '登记备注', type: 'textarea', max: 300 },
+    ],
+    columns: ['id', 'patientName', 'department', 'doctor', 'date', 'period', 'category', 'fee', 'status'],
+    statuses: ['待候诊', '就诊中', '已完成', '已取消'],
+    initialStatus: '待候诊',
+    actions: [
+      { id: 'start', label: '开始接诊', from: ['待候诊'], to: '就诊中' },
+      { id: 'complete', label: '完成就诊', from: ['就诊中'], to: '已完成', confirm: '确认完成本次就诊流程？此操作不会生成诊断或处方。' },
+      { id: 'cancel', label: '取消挂号', from: ['待候诊'], to: '已取消', confirm: '确认取消本次挂号？', fields: [reasonField('取消原因')] },
+    ],
+  },
+  patients: {
+    title: '患者管理',
+    description: '管理患者基本资料；停用不删除既有就诊记录，演示环境仅使用脱敏虚构资料。',
+    createLabel: '新增患者',
+    editable: true,
+    prefix: 'P',
+    fields: [
+      { key: 'name', label: '姓名', type: 'text', required: true, min: 2, max: 40 },
+      { key: 'gender', label: '性别', type: 'select', required: true, options: ['男', '女', '未知'], default: '未知' },
+      { key: 'age', label: '年龄', type: 'number', required: true, min: 0, max: 120, default: 0 },
+      { key: 'phone', label: '联系电话（演示请脱敏）', type: 'text', required: true, min: 7, max: 20 },
+      departmentField(),
+    ],
+    columns: ['id', 'name', 'gender', 'age', 'phone', 'department', 'status', 'createdAt'],
+    statuses: ['正常', '停用'],
+    initialStatus: '正常',
+    actions: [
+      { id: 'disable', label: '停用', from: ['正常'], to: '停用', confirm: '确认停用该患者档案？既有业务记录将保留。', fields: [reasonField('停用原因')] },
+      { id: 'enable', label: '启用', from: ['停用'], to: '正常', confirm: '确认重新启用该患者档案？' },
+    ],
+  },
+  charges: {
+    title: '门诊收费',
+    description: '维护收费项目与金额，完成收款或全额退费；不接入真实支付。',
+    createLabel: '新增收费',
+    editable: false,
+    prefix: 'CHG',
+    fields: [
+      patientField(),
+      { key: 'item', label: '收费项目', type: 'text', required: true, min: 2, max: 100 },
+      amountField('amount', '应收金额（元）'),
+      { key: 'method', label: '支付方式', type: 'select', required: true, options: [...paymentMethods], default: '微信' },
+      { key: 'remark', label: '收费备注', type: 'textarea', max: 300 },
+    ],
+    columns: ['id', 'patientName', 'item', 'amount', 'method', 'status', 'createdAt'],
+    statuses: ['待收费', '已收费', '已退费', '已取消'],
+    initialStatus: '待收费',
+    actions: [
+      { id: 'pay', label: '确认收费', from: ['待收费'], to: '已收费', confirm: '确认登记本笔收款？演示操作不会发起真实支付。' },
+      { id: 'refund', label: '全额退费', from: ['已收费'], to: '已退费', confirm: '确认对本笔收费登记全额退费？', fields: [reasonField('退费原因')] },
+    ],
+  },
+  schedules: {
+    title: '门诊排班',
+    description: '维护医师出诊日期、时段、号源容量与费用，支持发布、停诊和恢复。',
+    createLabel: '新增排班',
+    editable: true,
+    prefix: 'SCH',
+    fields: [
+      { key: 'doctor', label: '出诊医师', type: 'text', required: true, min: 2, max: 40 },
+      departmentField(),
+      { key: 'date', label: '出诊日期', type: 'date', required: true },
+      { key: 'period', label: '出诊时段', type: 'select', required: true, options: ['上午', '下午', '夜间'], default: '上午' },
+      { key: 'capacity', label: '号源容量', type: 'number', required: true, min: 0, max: 300, default: 30 },
+      amountField('fee', '挂号费（元）', 10000),
+    ],
+    columns: ['id', 'doctor', 'department', 'date', 'period', 'capacity', 'fee', 'status'],
+    statuses: ['未发布', '已发布', '已停诊'],
+    initialStatus: '未发布',
+    actions: [
+      { id: 'publish', label: '发布排班', from: ['未发布'], to: '已发布', confirm: '确认发布本次出诊排班？' },
+      { id: 'suspend', label: '停诊', from: ['已发布'], to: '已停诊', confirm: '确认停诊？请另行核对并处理已挂号患者。', fields: [reasonField('停诊原因')] },
+      { id: 'resume', label: '恢复出诊', from: ['已停诊'], to: '已发布', confirm: '确认恢复本次出诊？' },
+    ],
+  },
+  admissions: {
+    title: '住院登记',
+    description: '办理入院与出院；床位由业务引擎分配，出院时释放占用床位。',
+    createLabel: '办理入院',
+    editable: false,
+    prefix: 'ADM',
+    fields: [
+      patientField(),
+      departmentField(),
+      { key: 'doctor', label: '主管医师', type: 'text', required: true, min: 2, max: 40 },
+      { key: 'bedId', label: '床位编号（留空自动分配）', type: 'text', max: 30 },
+      { key: 'nursingLevel', label: '护理级别', type: 'select', required: true, options: [...nursingLevels], default: '二级护理' },
+      { key: 'admissionDate', label: '入院日期', type: 'date', required: true },
+      amountField('deposit', '预交金（元）'),
+      { key: 'remark', label: '登记备注', type: 'textarea', max: 300 },
+    ],
+    columns: ['id', 'patientName', 'department', 'bedId', 'doctor', 'nursingLevel', 'admissionDate', 'deposit', 'status'],
+    statuses: ['在院', '已出院'],
+    initialStatus: '在院',
+    actions: [
+      {
+        id: 'discharge', label: '办理出院', from: ['在院'], to: '已出院',
+        confirm: '确认办理出院并释放床位？费用结算请在住院结算页办理。',
+        fields: [
+          { key: 'dischargeDate', label: '出院日期', type: 'date', required: true },
+          { key: 'dischargeRemark', label: '出院流程备注', type: 'textarea', max: 300 },
+        ],
+      },
+    ],
+  },
+  beds: {
+    title: '床位管理',
+    description: '查看固定床位及患者占用；仅空闲床位可维护，入住与释放占用由住院流程处理。',
+    editable: false,
+    prefix: 'BED',
+    fields: [
+      { key: 'number', label: '床号', type: 'text', required: true, min: 1, max: 20 },
+      departmentField(),
+      { key: 'room', label: '病房', type: 'text', required: true, min: 1, max: 30 },
+      { key: 'patientId', label: '入住患者', type: 'patient' },
+      { key: 'nursingLevel', label: '护理级别', type: 'select', options: [...nursingLevels] },
+    ],
+    columns: ['id', 'number', 'department', 'room', 'patientName', 'nursingLevel', 'status'],
+    statuses: ['空闲', '使用中', '维护中'],
+    initialStatus: '空闲',
+    actions: [
+      { id: 'maintain', label: '转入维护', from: ['空闲'], to: '维护中', confirm: '确认将该空闲床位转入维护？', fields: [reasonField('维护原因')] },
+      { id: 'release', label: '完成维护', from: ['维护中'], to: '空闲', confirm: '确认维护完成并恢复可分配状态？' },
+    ],
+  },
+  settlements: {
+    title: '住院结算',
+    description: '核对住院费用、预交金及医保金额，登记结算结果；不执行真实资金划转。',
+    createLabel: '新增结算',
+    editable: false,
+    prefix: 'SET',
+    fields: [
+      patientField(),
+      { key: 'admissionId', label: '住院登记编号', type: 'text', required: true, min: 3, max: 30 },
+      departmentField(),
+      amountField('amount', '费用总额（元）'),
+      amountField('deposit', '已交预交金（元）'),
+      amountField('insuranceAmount', '医保支付（元）'),
+      { key: 'method', label: '结算方式', type: 'select', required: true, options: [...paymentMethods], default: '银行卡' },
+      { key: 'remark', label: '结算备注', type: 'textarea', max: 300 },
+    ],
+    columns: ['id', 'patientName', 'admissionId', 'department', 'amount', 'deposit', 'insuranceAmount', 'method', 'status'],
+    statuses: ['待结算', '已结算', '已撤销'],
+    initialStatus: '待结算',
+    actions: [
+      { id: 'settle', label: '确认结算', from: ['待结算'], to: '已结算', confirm: '确认已核对费用、医保支付与预交金，登记本次结算？' },
+      { id: 'cancel', label: '撤销结算单', from: ['待结算'], to: '已撤销', confirm: '确认撤销尚未结算的单据？', fields: [reasonField('撤销原因')] },
+    ],
+  },
+  claims: {
+    title: '医保申报',
+    description: '演示医保送审、人工审核、退回补正和结算；不调用真实医保平台。',
+    createLabel: '新增申报',
+    editable: false,
+    prefix: 'CLM',
+    fields: [
+      patientField(),
+      departmentField(),
+      { key: 'insuranceType', label: '医保类型', type: 'select', required: true, options: ['职工基本医保', '城乡居民医保', '异地医保'], default: '职工基本医保' },
+      { key: 'businessType', label: '业务类型', type: 'select', required: true, options: ['普通门诊', '门诊慢特病', '住院'], default: '普通门诊' },
+      { key: 'date', label: '申报日期', type: 'date', required: true },
+      amountField('amount', '申报金额（元）'),
+      { key: 'materialNote', label: '材料说明', type: 'textarea', max: 300 },
+    ],
+    columns: ['id', 'patientName', 'department', 'insuranceType', 'businessType', 'date', 'amount', 'status'],
+    statuses: ['待送审', '审核中', '已退回', '待结算', '已结算', '已撤销'],
+    initialStatus: '待送审',
+    actions: [
+      { id: 'submit', label: '送审', from: ['待送审'], to: '审核中', confirm: '确认材料已核对并送审？仅演示审核流转。' },
+      { id: 'approve', label: '审核通过', from: ['审核中'], to: '待结算', confirm: '确认已人工审核本笔申报？不会自动判断医保待遇。' },
+      { id: 'reject', label: '退回补正', from: ['审核中'], to: '已退回', fields: [reasonField('退回原因')] },
+      {
+        id: 'resubmit', label: '补正重提', from: ['已退回'], to: '审核中',
+        fields: [{ key: 'materialNote', label: '补正材料说明', type: 'textarea', required: true, min: 2, max: 300 }],
+      },
+      { id: 'settle', label: '确认结算', from: ['待结算'], to: '已结算', confirm: '确认登记医保结算完成？此操作不进行真实报销。' },
+      { id: 'cancel', label: '撤销申报', from: ['待送审', '已退回'], to: '已撤销', confirm: '确认撤销本次申报？', fields: [reasonField('撤销原因')] },
+    ],
+  },
+  surgeries: {
+    title: '手术与麻醉',
+    description: '登记术式与团队，经排程、人工术前核查、执行到完成；仅管理流程，不生成医疗建议。',
+    createLabel: '新增手术申请',
+    editable: false,
+    prefix: 'SUR',
+    fields: [
+      patientField(),
+      departmentField(),
+      { key: 'procedure', label: '术式', type: 'text', required: true, min: 2, max: 100 },
+      { key: 'doctor', label: '手术医师', type: 'text', required: true, min: 2, max: 40 },
+      { key: 'anesthetist', label: '麻醉医师', type: 'text', required: true, min: 2, max: 40 },
+      { key: 'operatingRoom', label: '手术室', type: 'select', required: true, options: ['手术一室', '手术二室', '手术三室', '手术四室', '手术五室', '手术六室'] },
+      { key: 'date', label: '手术日期', type: 'date', required: true },
+      { key: 'time', label: '计划开始时间', type: 'select', required: true, options: ['08:00', '09:00', '10:00', '11:00', '13:00', '14:00', '15:00', '16:00'], default: '08:00' },
+      { key: 'duration', label: '预计时长（分钟）', type: 'number', required: true, min: 1, max: 1440, default: 60 },
+      { key: 'remark', label: '排程备注', type: 'textarea', max: 300 },
+    ],
+    columns: ['id', 'patientName', 'department', 'procedure', 'doctor', 'anesthetist', 'operatingRoom', 'date', 'time', 'duration', 'status'],
+    statuses: ['待排程', '已排程', '已核查', '进行中', '已完成', '已取消'],
+    initialStatus: '待排程',
+    actions: [
+      { id: 'schedule', label: '确认排程', from: ['待排程'], to: '已排程', confirm: '确认已人工核对团队、手术室与时间安排？' },
+      {
+        id: 'check', label: '术前核查', from: ['已排程'], to: '已核查',
+        confirm: '仅登记人工核查完成，不代表系统判断患者适宜手术。',
+        fields: [
+          { key: 'checkOperator', label: '核查人员', type: 'text', required: true, min: 2, max: 40 },
+          { key: 'checkNote', label: '核查流程记录', type: 'textarea', required: true, min: 2, max: 500 },
+        ],
+      },
+      { id: 'start', label: '开始手术', from: ['已核查'], to: '进行中', confirm: '确认登记手术开始？' },
+      { id: 'complete', label: '完成手术', from: ['进行中'], to: '已完成', confirm: '确认登记手术流程完成？本操作不生成手术记录或临床结论。' },
+      { id: 'cancel', label: '取消手术', from: ['待排程', '已排程', '已核查'], to: '已取消', confirm: '确认取消本次手术安排？', fields: [reasonField('取消原因')] },
+    ],
+  },
+  archives: {
+    title: '病案管理',
+    description: '只演示病案资料质控、归档、退回和借阅流转，不自动生成、补全或修改任何临床结论。',
+    createLabel: '登记病案',
+    editable: false,
+    prefix: 'ARC',
+    fields: [
+      patientField(),
+      departmentField(),
+      { key: 'recordType', label: '病案类别', type: 'select', required: true, options: ['门诊病案', '住院病案', '手术病案'], default: '住院病案' },
+      { key: 'sourceId', label: '来源业务编号', type: 'text', required: true, min: 3, max: 30 },
+      { key: 'date', label: '登记日期', type: 'date', required: true },
+      { key: 'pages', label: '资料页数', type: 'number', required: true, min: 1, max: 10000, default: 1 },
+      { key: 'archiveLocation', label: '归档位置', type: 'text', max: 80 },
+      { key: 'remark', label: '资料流转备注', type: 'textarea', max: 300 },
+    ],
+    columns: ['id', 'patientName', 'department', 'recordType', 'sourceId', 'date', 'pages', 'archiveLocation', 'status'],
+    statuses: ['待质控', '待归档', '已归档', '已退回', '借阅中'],
+    initialStatus: '待质控',
+    actions: [
+      { id: 'check', label: '质控通过', from: ['待质控'], to: '待归档', confirm: '确认已人工核对资料完整性？仅演示流转，不自动审核临床内容。' },
+      {
+        id: 'archive', label: '确认归档', from: ['待归档'], to: '已归档',
+        confirm: '确认归档本份病案资料？',
+        fields: [{ key: 'archiveLocation', label: '归档位置', type: 'text', required: true, min: 2, max: 80 }],
+      },
+      { id: 'return', label: '退回补充', from: ['待质控', '待归档'], to: '已退回', confirm: '确认退回补充资料？', fields: [reasonField('退回原因')] },
+      {
+        id: 'resubmit', label: '重新提交', from: ['已退回'], to: '待质控',
+        fields: [{ key: 'remark', label: '补充资料说明', type: 'textarea', required: true, min: 2, max: 300 }],
+      },
+      {
+        id: 'borrow', label: '登记借阅', from: ['已归档'], to: '借阅中',
+        confirm: '确认已人工核对借阅权限？此操作仅登记借阅流程。',
+        fields: [
+          { key: 'borrower', label: '借阅人', type: 'text', required: true, min: 2, max: 40 },
+          { key: 'borrowPurpose', label: '借阅用途', type: 'textarea', required: true, min: 2, max: 200 },
+          { key: 'dueDate', label: '计划归还日期', type: 'date', required: true },
+        ],
+      },
+      { id: 'returnLoan', label: '登记归还', from: ['借阅中'], to: '已归档', confirm: '确认病案资料已归还并核对完整？' },
+    ],
+  },
+}

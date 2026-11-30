@@ -1,0 +1,16 @@
+#!/bin/sh
+# 默认给提交追加 Claude co-author；AI_COAUTHOR=none 可跳过。
+# 启用：git config core.hooksPath .githooks
+
+msg_file="$1"
+source="$2"
+
+case "$source" in
+  merge|squash) exit 0 ;;
+esac
+
+[ "${AI_COAUTHOR:-claude}" = "claude" ] || exit 0
+
+if ! grep -qi '^Co-authored-by: Claude ' "$msg_file"; then
+  printf '\nCo-authored-by: Claude <noreply@anthropic.com>\n' >> "$msg_file"
+fi

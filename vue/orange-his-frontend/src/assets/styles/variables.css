@@ -1,0 +1,43 @@
+/* Orange-HIS 全局设计变量（起始参考值，源自需求文档 8.1） */
+:root {
+  --orange-primary: #ff8618;
+  --orange-primary-hover: #f47708;
+  --orange-primary-light: #fff3e6;
+  --orange-gradient: linear-gradient(135deg, #ffa53d 0%, #ff8618 100%);
+
+  --text-primary: #20242b;
+  --text-regular: #454950;
+  --text-secondary: #6b7280;
+  --text-placeholder: #a8abb2;
+
+  --border-color: #edf0f4;
+  --page-background: #f7f8fa;
+  --card-background: #ffffff;
+
+  --success-color: #16a779;
+  --warning-color: #e9a23b;
+  --danger-color: #e5484d;
+  --info-color: #3b82f6;
+  --purple-color: #8b5cf6;
+  --pink-color: #f43f5e;
+
+  --sidebar-width: 212px;
+  --sidebar-collapsed-width: 64px;
+  --header-height: 76px;
+  --card-radius: 14px;
+  --card-shadow: 0 1px 3px rgba(23, 28, 38, 0.04);
+  --card-shadow-hover: 0 6px 18px rgba(23, 28, 38, 0.08);
+
+  /* Element Plus 品牌主色覆盖 */
+  --el-color-primary: #ff8618;
+  --el-color-primary-light-3: #ffaa5d;
+  --el-color-primary-light-5: #ffc28b;
+  --el-color-primary-light-7: #ffdbba;
+  --el-color-primary-light-8: #ffe7d1;
+  --el-color-primary-light-9: #fff3e8;
+  --el-color-primary-dark-2: #cc6b13;
+  --el-border-radius-base: 8px;
+  --el-font-family:
+    'PingFang SC', 'HarmonyOS Sans SC', 'Microsoft YaHei', 'Helvetica Neue',
+    Helvetica, Arial, sans-serif;
+}

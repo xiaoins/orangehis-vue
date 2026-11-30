@@ -1,0 +1,293 @@
+const drugIds = Array.from({ length: 8 }, (_, index) => `DRUG${String(index + 1).padStart(4, '0')}`)
+const pathwayIds = Array.from({ length: 6 }, (_, index) => `PATH${String(index + 1).padStart(4, '0')}`)
+const bloodTypes = ['A', 'B', 'AB', 'O']
+const bloodProducts = ['悬浮红细胞', '冰冻血浆']
+
+export const technicalModules = [
+  {
+    id: 'pharmacy',
+    description: '处方人工审核、发药流转与药品库存管理；用法仅作人工录入演示，不生成用药建议。',
+    tabs: [
+      { id: 'dispensing', label: '处方发药', resource: 'prescriptions' },
+      { id: 'inventory', label: '药品库存', resource: 'drugs' },
+    ],
+  },
+  {
+    id: 'ris-pacs',
+    description: '影像预约、检查执行及人工报告审核发布，不自动生成临床结论。',
+    tabs: [{ id: 'exams', label: '影像检查', resource: 'exams' }],
+  },
+  {
+    id: 'lis',
+    description: '检验采样接收、人工结果录入及审核发布。演示报告不能用于临床决策。',
+    tabs: [{ id: 'labs', label: '检验申请', resource: 'labOrders' }],
+  },
+  {
+    id: 'blood-transfusion',
+    description: '用血申请人工核对、审核、发放及血液库存登记，不进行自动兼容性医学判断。',
+    tabs: [
+      { id: 'requests', label: '用血申请', resource: 'bloodRequests' },
+      { id: 'stock', label: '血液库存', resource: 'bloodStock' },
+    ],
+  },
+  {
+    id: 'clinical-pathway',
+    description: '临床路径模板启停、患者入径、人工进度登记与退出管理。',
+    tabs: [
+      { id: 'templates', label: '路径模板', resource: 'pathways' },
+      { id: 'patients', label: '在径患者', resource: 'pathwayEnrollments' },
+    ],
+  },
+]
+
+export const technicalResources = {
+  prescriptions: {
+    title: '处方发药',
+    description: '选择库存药品后由引擎关联药品名称；审核、发药与退回均由人工操作，用法不提供医学建议。',
+    createLabel: '新建处方',
+    editable: false,
+    prefix: 'RX',
+    fields: [
+      { key: 'patientId', label: '患者', type: 'patient', required: true },
+      { key: 'drugId', label: '药品编号', type: 'select', required: true, options: drugIds },
+      { key: 'quantity', label: '数量', type: 'number', required: true, min: 1, default: 1 },
+      { key: 'unit', label: '单位', type: 'select', options: ['盒', '瓶', '袋', '支'], default: '盒', readonly: true },
+      { key: 'usage', label: '用法（人工填写演示）', type: 'textarea', required: true },
+      { key: 'department', label: '开方科室', type: 'text', required: true },
+      { key: 'doctor', label: '开方医生', type: 'text', required: true },
+      { key: 'amount', label: '金额（元）', type: 'number', min: 0, default: 0, readonly: true },
+    ],
+    columns: ['patientName', 'drugName', 'quantity', 'unit', 'department', 'doctor', 'amount', 'status'],
+    statuses: ['待审核', '待发药', '已发药', '已退回'],
+    initialStatus: '待审核',
+    actions: [
+      { id: 'approve', label: '审核通过', from: ['待审核'], to: '待发药', confirm: '请确认已完成人工处方审核。此操作仅演示业务流转。' },
+      { id: 'dispense', label: '确认发药', from: ['待发药'], to: '已发药', confirm: '请人工核对患者、药品和数量后确认发药。' },
+      {
+        id: 'reject', label: '退回处方', from: ['待审核'], to: '已退回',
+        fields: [{ key: 'rejectReason', label: '退回原因', type: 'textarea', required: true }],
+      },
+    ],
+  },
+  drugs: {
+    title: '药品库存',
+    description: '维护药品、库存及库位；通过库存与预警值、有效期识别低库存和临期示例。',
+    createLabel: '新增药品',
+    editable: true,
+    prefix: 'DRUG',
+    fields: [
+      { key: 'name', label: '药品名称', type: 'text', required: true },
+      { key: 'specification', label: '规格', type: 'text', required: true },
+      { key: 'category', label: '类别', type: 'select', required: true, options: ['西药', '中成药', '外用药', '基础输液'] },
+      { key: 'stock', label: '库存数量', type: 'number', required: true, min: 0, default: 0 },
+      { key: 'unit', label: '库存单位', type: 'select', required: true, options: ['盒', '瓶', '袋', '支'], default: '盒' },
+      { key: 'price', label: '单价（元）', type: 'number', required: true, min: 0, default: 0 },
+      { key: 'warningStock', label: '预警库存', type: 'number', required: true, min: 0, default: 20 },
+      { key: 'expiry', label: '有效期至', type: 'date', required: true },
+      { key: 'location', label: '库位', type: 'text', required: true },
+    ],
+    columns: ['name', 'specification', 'category', 'stock', 'unit', 'price', 'warningStock', 'expiry', 'location', 'status'],
+    statuses: ['在用', '停用'],
+    initialStatus: '在用',
+    actions: [
+      { id: 'disable', label: '停用药品', from: ['在用'], to: '停用', confirm: '确认停用该药品？请同步人工核查未完成处方。' },
+      { id: 'enable', label: '启用药品', from: ['停用'], to: '在用', confirm: '确认已人工核对库存与有效期并启用？' },
+    ],
+  },
+  exams: {
+    title: '影像检查',
+    description: '预约后执行检查，由操作人填写检查所见并审核发布；系统不自动生成诊断或临床结论。',
+    createLabel: '新增检查申请',
+    editable: false,
+    prefix: 'EXAM',
+    fields: [
+      { key: 'patientId', label: '患者', type: 'patient', required: true },
+      { key: 'examName', label: '检查项目', type: 'select', required: true, options: ['胸部CT', '腹部超声', '头颅MRI', '胸部DR'] },
+      { key: 'bodyPart', label: '检查部位', type: 'text', required: true },
+      { key: 'department', label: '申请科室', type: 'text', required: true },
+      { key: 'doctor', label: '申请医生', type: 'text', required: true },
+      { key: 'room', label: '检查机房', type: 'text', required: true },
+      { key: 'examDate', label: '预约日期', type: 'date' },
+      { key: 'findings', label: '检查所见（人工录入）', type: 'textarea' },
+    ],
+    columns: ['patientName', 'examName', 'bodyPart', 'department', 'room', 'examDate', 'status'],
+    statuses: ['待预约', '已预约', '待报告', '待审核', '已发布'],
+    initialStatus: '待预约',
+    actions: [
+      {
+        id: 'schedule', label: '预约检查', from: ['待预约'], to: '已预约',
+        fields: [{ key: 'examDate', label: '预约日期', type: 'date', required: true }],
+      },
+      { id: 'perform', label: '执行检查', from: ['已预约'], to: '待报告', confirm: '确认患者已完成检查？' },
+      {
+        id: 'report', label: '录入报告', from: ['待报告'], to: '待审核',
+        fields: [{ key: 'findings', label: '检查所见（人工录入，不自动生成结论）', type: 'textarea', required: true }],
+      },
+      { id: 'approve', label: '审核发布', from: ['待审核'], to: '已发布', confirm: '请确认已人工审核报告。Mock报告仅作流程演示，不用于临床决策。' },
+    ],
+  },
+  labOrders: {
+    title: '检验申请',
+    description: '接收标本后人工录入检验结果，再进行审核发布；不自动填写检验数值或临床结论。',
+    createLabel: '新增检验申请',
+    editable: false,
+    prefix: 'LAB',
+    fields: [
+      { key: 'patientId', label: '患者', type: 'patient', required: true },
+      { key: 'testName', label: '检验项目', type: 'select', required: true, options: ['血常规', '尿常规', '肝功能', '凝血功能', '肾功能', '电解质'] },
+      { key: 'specimen', label: '标本类型', type: 'select', required: true, options: ['全血', '血清', '血浆', '尿液'] },
+      { key: 'department', label: '申请科室', type: 'text', required: true },
+      { key: 'doctor', label: '申请医生', type: 'text', required: true },
+      { key: 'priority', label: '优先级', type: 'select', required: true, options: ['常规', '加急'], default: '常规' },
+      { key: 'result', label: '检验结果（人工录入）', type: 'textarea' },
+    ],
+    columns: ['patientName', 'testName', 'specimen', 'department', 'doctor', 'priority', 'status'],
+    statuses: ['待采样', '待检验', '待审核', '已发布'],
+    initialStatus: '待采样',
+    actions: [
+      { id: 'receive', label: '接收标本', from: ['待采样'], to: '待检验', confirm: '请确认已采样并人工核对患者与标本标识。' },
+      {
+        id: 'test', label: '录入检验结果', from: ['待检验'], to: '待审核',
+        fields: [{ key: 'result', label: '检验结果（人工输入，不生成临床结论）', type: 'textarea', required: true }],
+      },
+      { id: 'approve', label: '审核发布', from: ['待审核'], to: '已发布', confirm: '请确认已完成人工复核。Mock结果仅作演示，不用于临床决策。' },
+    ],
+  },
+  bloodRequests: {
+    title: '用血申请',
+    description: '人工核对申请、配血记录和发放信息；ABO与制品仅为登记字段，系统不判断医学兼容性。',
+    createLabel: '新增用血申请',
+    editable: false,
+    prefix: 'BR',
+    fields: [
+      { key: 'patientId', label: '患者', type: 'patient', required: true },
+      { key: 'bloodType', label: 'ABO血型（人工登记）', type: 'select', required: true, options: bloodTypes },
+      { key: 'product', label: '血液制品', type: 'select', required: true, options: bloodProducts },
+      { key: 'quantity', label: '申请数量', type: 'number', required: true, min: 1, default: 1 },
+      { key: 'unit', label: '单位（红细胞U／血浆袋）', type: 'select', required: true, options: ['U', '袋'], default: 'U' },
+      { key: 'department', label: '申请科室', type: 'text', required: true },
+      { key: 'doctor', label: '申请医生', type: 'text', required: true },
+      { key: 'requestedDate', label: '申请用血日期', type: 'date', required: true },
+      { key: 'purpose', label: '申请备注（人工填写）', type: 'textarea', required: true },
+    ],
+    columns: ['patientName', 'bloodType', 'product', 'quantity', 'unit', 'department', 'requestedDate', 'status'],
+    statuses: ['待审核', '待发血', '已发血', '已退回'],
+    initialStatus: '待审核',
+    actions: [
+      {
+        id: 'approve', label: '人工核对审核', from: ['待审核'], to: '待发血',
+        confirm: '请由有资质人员完成线下核对。系统不判断血型兼容性或配血结论。',
+        fields: [
+          { key: 'checker', label: '人工核对人员', type: 'text', required: true },
+          { key: 'crossmatchRecord', label: '线下核对／配血记录（人工录入）', type: 'textarea', required: true },
+        ],
+      },
+      {
+        id: 'issue', label: '确认发血', from: ['待发血'], to: '已发血',
+        confirm: '请人工核对患者、血袋标识、制品和数量后登记发放；此操作不是医学兼容性判断。',
+        fields: [
+          { key: 'bloodBagNumbers', label: '发放血袋编号', type: 'textarea', required: true },
+          { key: 'issuer', label: '发放人', type: 'text', required: true },
+          { key: 'receiver', label: '领取人', type: 'text', required: true },
+        ],
+      },
+      {
+        id: 'reject', label: '退回申请', from: ['待审核'], to: '已退回',
+        fields: [{ key: 'rejectReason', label: '退回原因', type: 'textarea', required: true }],
+      },
+    ],
+  },
+  bloodStock: {
+    title: '血液库存',
+    description: '按ABO血型、制品与批次登记库存。可用状态仅表示库存管理状态，不表示适合任何患者。',
+    createLabel: '登记血液入库',
+    editable: true,
+    prefix: 'BS',
+    fields: [
+      { key: 'bloodType', label: 'ABO血型', type: 'select', required: true, options: bloodTypes },
+      { key: 'product', label: '血液制品', type: 'select', required: true, options: bloodProducts },
+      { key: 'batchNumber', label: '批次编号', type: 'text', required: true },
+      { key: 'units', label: '库存数量', type: 'number', required: true, min: 0, default: 0 },
+      { key: 'unit', label: '单位（红细胞U／血浆袋）', type: 'select', required: true, options: ['U', '袋'], default: 'U' },
+      { key: 'warningStock', label: '预警库存', type: 'number', required: true, min: 0, default: 5 },
+      { key: 'expiry', label: '有效期至', type: 'date', required: true },
+      { key: 'location', label: '存储位置', type: 'text', required: true },
+      { key: 'source', label: '来源登记', type: 'text', required: true },
+    ],
+    columns: ['bloodType', 'product', 'batchNumber', 'units', 'unit', 'warningStock', 'expiry', 'location', 'status'],
+    statuses: ['可用', '已冻结'],
+    initialStatus: '可用',
+    actions: [
+      {
+        id: 'freeze', label: '冻结库存', from: ['可用'], to: '已冻结',
+        fields: [{ key: 'freezeReason', label: '冻结原因', type: 'textarea', required: true }],
+      },
+      { id: 'release', label: '解除冻结', from: ['已冻结'], to: '可用', confirm: '确认已人工完成库存检查并允许解除冻结？不代表医学兼容性确认。' },
+    ],
+  },
+  pathways: {
+    title: '临床路径模板',
+    description: '管理路径名称、科室、计划天数、业务版本及启停。内容仅为流程模板，不生成治疗建议。',
+    createLabel: '新增路径模板',
+    editable: true,
+    prefix: 'PATH',
+    fields: [
+      { key: 'name', label: '路径名称', type: 'text', required: true },
+      { key: 'department', label: '适用科室', type: 'text', required: true },
+      { key: 'days', label: '计划天数', type: 'number', required: true, min: 1, max: 365, default: 7 },
+      { key: 'pathwayVersion', label: '路径版本', type: 'text', required: true, default: '1.0' },
+      { key: 'content', label: '流程说明（不含治疗建议）', type: 'textarea', required: true },
+    ],
+    columns: ['name', 'department', 'days', 'pathwayVersion', 'status'],
+    statuses: ['已停用', '已启用'],
+    initialStatus: '已停用',
+    actions: [
+      { id: 'enable', label: '启用路径', from: ['已停用'], to: '已启用', confirm: '确认已人工审核路径模板并启用？' },
+      { id: 'disable', label: '停用路径', from: ['已启用'], to: '已停用', confirm: '确认停用模板？已有患者进度记录保留，请人工处理后续安排。' },
+    ],
+  },
+  pathwayEnrollments: {
+    title: '在径患者',
+    description: '人工选择已启用模板并登记入径、天数、进度或退出；完成度是流程登记值，不是疗效判断。',
+    createLabel: '登记入径申请',
+    editable: false,
+    prefix: 'PE',
+    fields: [
+      { key: 'patientId', label: '患者', type: 'patient', required: true },
+      { key: 'pathwayId', label: '路径编号', type: 'select', required: true, options: pathwayIds },
+      { key: 'department', label: '科室', type: 'text', required: true },
+      { key: 'startDate', label: '计划入径日期', type: 'date', required: true },
+      { key: 'plannedDays', label: '计划天数', type: 'number', required: true, min: 1, max: 365, default: 7 },
+      { key: 'currentDay', label: '已在径天数', type: 'number', required: true, min: 0, max: 365, default: 0 },
+      { key: 'progress', label: '流程进度（%）', type: 'number', required: true, min: 0, max: 100, default: 0 },
+      { key: 'variation', label: '变异／进度备注', type: 'textarea' },
+    ],
+    columns: ['patientName', 'pathwayId', 'department', 'startDate', 'plannedDays', 'currentDay', 'progress', 'status'],
+    statuses: ['待入径', '在径', '已完成', '已退出'],
+    initialStatus: '待入径',
+    actions: [
+      { id: 'enroll', label: '确认入径', from: ['待入径'], to: '在径', confirm: '请人工确认模板已启用并完成入径评估；系统不判断患者是否符合医学条件。' },
+      {
+        id: 'updateProgress', label: '更新进度', from: ['在径'], to: '在径',
+        fields: [
+          { key: 'currentDay', label: '已在径天数', type: 'number', required: true, min: 0, max: 365 },
+          { key: 'progress', label: '流程进度（%）', type: 'number', required: true, min: 0, max: 100 },
+          { key: 'variation', label: '变异／进度备注', type: 'textarea' },
+        ],
+      },
+      {
+        id: 'complete', label: '完成路径', from: ['在径'], to: '已完成',
+        confirm: '确认人工核对所有流程节点已完成？这不表示疗效判断。',
+        fields: [
+          { key: 'progress', label: '完成进度（%）', type: 'number', required: true, min: 100, max: 100, default: 100 },
+          { key: 'currentDay', label: '实际在径天数', type: 'number', required: true, min: 1, max: 365 },
+        ],
+      },
+      {
+        id: 'exit', label: '退出路径', from: ['待入径', '在径'], to: '已退出',
+        confirm: '确认退出当前路径？退出原因将保留在记录中。',
+        fields: [{ key: 'exitReason', label: '退出原因（人工填写）', type: 'textarea', required: true }],
+      },
+    ],
+  },
+}

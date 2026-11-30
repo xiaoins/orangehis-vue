@@ -1,0 +1,24 @@
+.business-view { display: flex; flex-direction: column; gap: 18px; }
+.business-view__intro { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 4px 0 0; }
+.business-view__identity { display: flex; align-items: center; gap: 14px; }
+.business-view__icon { display: grid; place-items: center; width: 52px; height: 52px; color: var(--orange-primary); background: var(--orange-primary-light); border: 1px solid var(--el-color-primary-light-8); border-radius: 15px; }
+.business-view__breadcrumb { font-size: 11px; color: var(--text-secondary); margin-bottom: 5px; }
+.business-view__identity h2 { font-size: 23px; }
+.business-view__demo { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; font-size: 11px; color: var(--text-secondary); }
+.business-view__description { color: var(--text-secondary); font-size: 13px; line-height: 1.8; }
+.business-view__workspace.has-queue { display: grid; grid-template-columns: 238px minmax(0, 1fr); gap: 18px; }
+.business-view__content { min-width: 0; }
+.business-view__tabs { display: flex; gap: 22px; border-bottom: 1px solid var(--border-color); margin-bottom: 18px; overflow-x: auto; }
+.business-view__tabs button { padding: 12px 2px 15px; border: 0; border-bottom: 3px solid transparent; background: none; white-space: nowrap; color: var(--text-secondary); cursor: pointer; font-size: 14px; }
+.business-view__tabs button.active { color: var(--orange-primary); border-bottom-color: var(--orange-primary); font-weight: 600; }
+.business-view__tabs button:focus-visible { outline: 2px solid var(--orange-primary); outline-offset: -2px; }
+.business-view__patient { display: flex; justify-content: space-between; align-items: center; padding: 12px 18px; margin-bottom: 12px; }
+.business-view__patient span { margin-left: 15px; color: var(--text-secondary); font-size: 12px; }
+.business-view__disclaimer { text-align: center; font-size: 11px; color: var(--text-secondary); padding: 6px; }
+@media (max-width: 1200px) { .business-view__workspace.has-queue { grid-template-columns: 200px minmax(0, 1fr); } }
+@media (max-width: 900px) {
+  .business-view__workspace.has-queue { grid-template-columns: 1fr; }
+  .business-view__workspace .patient-queue__list { max-height: 220px; }
+  .business-view__intro { flex-wrap: wrap; }
+  .business-view__demo { align-items: flex-start; }
+}
