@@ -61,6 +61,22 @@ npm run test     # Vitest
 npm run format   # Prettier
 ```
 
+## Cloudflare Pages 部署
+
+前端不在仓库根目录，Cloudflare 默认在根目录执行构建会找不到 `package.json`。配置时使用：
+
+| 配置项 | 值 |
+| --- | --- |
+| 根目录 | `vue/orange-his-frontend` |
+| 构建命令 | `npm ci && npm run build` |
+| 构建输出目录 | `dist` |
+| Node 版本 | `22.18.0` 或 `24.12.0` |
+| 环境变量 | `VITE_USE_MOCK=true` |
+
+`VITE_USE_MOCK=true` 必须设置：仓库的 `.env.production` 关闭了 mock，静态部署没有后端，不打开会没有数据。如果环境变量不生效，改用构建命令 `npm ci && npm run build -- --mode development`。
+
+`public/_redirects` 已提供 SPA 回退，直接访问或刷新 `/dashboard`、`/outpatient` 等前端路由不会 404。
+
 ## 目录结构
 
 ```
